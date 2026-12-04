@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: football
+      POSTGRES_PASSWORD: football   # учебный пароль, не для продакшена
+      POSTGRES_DB: football
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U football -d football"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  players-service:
+    build: ./players-service
+    environment:
+      DATABASE_URL: postgresql://football:football@db:5432/football
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck: &app_health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  ratings-service:
+    build: ./ratings-service
+    environment:
+      DATABASE_URL: postgresql://football:football@db:5432/football
+      PLAYERS_URL: http://players-service:8000
+    depends_on:
+      db:
+        condition: service_healthy
+      players-service:
+        condition: service_healthy
+    healthcheck: *app_health
+
+  gateway:
+    build: ./gateway
+    environment:
+      PLAYERS_URL: http://players-service:8000
+      RATINGS_URL: http://ratings-service:8000
+    ports:
+      - "8080:8000"
+    depends_on:
+      players-service:
+        condition: service_healthy
+      ratings-service:
+        condition: service_healthy
+    healthcheck: *app_health
+
+volumes:
+  db_data:
