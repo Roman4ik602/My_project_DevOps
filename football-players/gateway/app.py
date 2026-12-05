@@ -29,6 +29,12 @@ def forward(url):
                     content_type=reply.headers.get("Content-Type"))
 
 
+@app.get("/")
+def index():
+    """Главная страница сайта."""
+    return app.send_static_file("index.html")
+
+
 @app.get("/health")
 def health():
     return jsonify(status="ok", service="gateway")
